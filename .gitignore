@@ -1,0 +1,7 @@
+# Local tooling and personal exports: never publish these
+.claude/
+daftar-backup-*.json
+transactions-*.csv
+.DS_Store
+Thumbs.db
+desktop.ini
