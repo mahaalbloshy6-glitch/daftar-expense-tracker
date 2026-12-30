@@ -2,7 +2,11 @@
 <html lang="en" data-theme="light">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="theme-color" content="#f2f5f4">
+  <meta name="apple-mobile-web-app-title" content="Daftar">
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
   <title>Daftar – Expense tracker</title>
   <meta name="description" content="Track expenses, budgets and recurring payments, with analytics. Your data stays in your browser.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%230f3b30'/%3E%3Cpath d='M9 22v-5M16 22V10M23 22v-8' stroke='%237fe0c0' stroke-width='3.4' stroke-linecap='round'/%3E%3C/svg%3E">
@@ -21,6 +25,8 @@
   </aside>
 
   <main id="view" tabindex="-1"></main>
+
+  <button class="fab" id="fab" data-action="new-entry" aria-label="Add transaction" data-icon="plus" hidden></button>
 
   <!-- Add / edit a transaction or a recurring payment -->
   <dialog id="entryDialog" aria-labelledby="entryTitle">

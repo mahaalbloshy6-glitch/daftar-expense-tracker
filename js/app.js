@@ -20,6 +20,7 @@ const ICONS = {
   check: '<circle cx="12" cy="12" r="8"/><path d="m8.5 12 2.5 2.5 4.5-5"/>',
   alert: '<path d="M12 4.5 21 20H3zM12 10v4.5M12 17.2v.1"/>',
   up: '<path d="M5 17 10.5 11l3 3L19 8M14.5 8H19v4.5"/>', down: '<path d="m5 8 5.5 6 3-3 5.5 6M14.5 17H19v-4.5"/>',
+  filter: '<path d="M4 6h16l-6 7.500V19l-4-2v-3.500z"/>',
   star: '<path d="M12 4v16M4 12h16M6.5 6.5l11 11M17.5 6.5l-11 11"/>', calendar: '<rect x="4" y="6" width="16" height="14" rx="2"/><path d="M4 11h16M8 3.5V7M16 3.5V7"/>',
   cart: '<path d="M3 5h2.5l2 10h10l2-7H6.3"/><circle cx="9" cy="19" r="1.3"/><circle cx="16" cy="19" r="1.3"/>',
   cup: '<path d="M5 9h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 10h1.5a2.5 2.5 0 0 1 0 5H16M8.500 3v2.500M12.500 3v2.500"/>',
@@ -62,7 +63,9 @@ const page = () => PAGES[location.hash.slice(1)] ? location.hash.slice(1) : 'ove
 
 /* ----- Shared pieces ----- */
 const addButton = (label = 'Add transaction', action = 'new-entry') => `<button class="btn primary" data-action="${action}">${icon('plus')}${label}</button>`;
-const pageHead = (title, controls = '') => `<header class="page-head"><h1>${title}</h1>${controls}</header>
+const pageHead = (title, controls = '') => `<header class="page-head"><h1>${title}</h1>
+  <div class="page-controls ${/stepper|segmented/.test(controls) ? 'wide' : ''}">${controls}</div>
+  ${title === 'Settings' ? '' : `<a class="icon-btn mobile-only" href="#settings" aria-label="Settings">${icon('settings')}</a>`}</header>
   ${state.sample ? `<div class="banner"><span>You’re looking at made-up sample data.</span><button class="link" data-action="start-fresh">Clear it and start my own</button></div>` : ''}`;
 const monthStepper = () => `<div class="stepper">
   <button class="icon-btn" data-action="month" data-step="-1" aria-label="Previous month">${icon('left')}</button>
@@ -78,7 +81,7 @@ function txRow(t) {
     <span class="cat-icon ${t.type === 'income' ? 'in' : ''}">${icon(c.icon)}</span>
     <span class="row-text"><b><bdi>${esc(nameOf(t))}</bdi></b><small>${esc(c.name)} · ${t.account}${t.note ? ` · <bdi>${esc(t.note)}</bdi>` : ''}</small></span>
     <span class="row-amt ${t.type === 'income' ? 'in' : ''}">${signed(t)}</span></button>
-    <button class="icon-btn" data-action="delete-tx" data-id="${t.id}" aria-label="Delete ${esc(nameOf(t))}">${icon('trash')}</button></div>`;
+    <button class="icon-btn row-delete" data-action="delete-tx" data-id="${t.id}" aria-label="Delete ${esc(nameOf(t))}">${icon('trash')}</button></div>`;
 }
 
 function byCategory(list) {
@@ -127,6 +130,7 @@ const screens = {
     view.innerHTML = `<div class="welcome"><h1>Know where your money goes.</h1>
       <p>Record what you spend and earn, set monthly limits, and see the patterns. Everything stays in this browser.</p>
       <div class="welcome-actions">${addButton('Add my first transaction')}<button class="btn ghost" data-action="load-sample">Explore with sample data</button></div>
+      <p class="welcome-restore">Moving from another device? <button class="link" data-action="restore">Restore a backup</button></p>
       <label class="field"><span>Currency</span>${currencySelect()}</label></div>`;
   },
 
@@ -185,8 +189,9 @@ const screens = {
     const f = ui.filters;
     const option = (v, label, sel) => `<option value="${v}" ${v === sel ? 'selected' : ''}>${esc(label)}</option>`;
     view.innerHTML = pageHead('Transactions', `<button class="btn ghost" data-action="export-csv">Export CSV</button>${addButton()}`) + `<section class="card">
-      <form class="filters" id="filters">
-        <label class="search"><span>Search</span><input type="search" name="q" value="${esc(f.q)}" placeholder="Description, note or amount" dir="auto"></label>
+      <form class="filters ${ui.filtersOpen ? 'open' : ''}" id="filters">
+        <label class="search"><span>Search</span><input type="search" name="q" value="${esc(f.q)}" placeholder="Search transactions" dir="auto" enterkeyhint="search"></label>
+        <button type="button" class="btn ghost mobile-only" data-action="toggle-filters" aria-expanded="${!!ui.filtersOpen}">${icon('filter')}<span id="filterCount"></span></button>
         <label><span>Type</span><select name="type">${option('', 'All', f.type)}${option('expense', 'Expenses', f.type)}${option('income', 'Income', f.type)}</select></label>
         <label><span>Category</span><select name="cat">${option('', 'All', f.cat)}${state.categories.map(c => option(c.id, c.name, f.cat)).join('')}</select></label>
         <label><span>Account</span><select name="account">${option('', 'All', f.account)}${ACCOUNTS.map(a => option(a, a, f.account)).join('')}</select></label>
@@ -351,6 +356,8 @@ function renderTxList() {
   all.sort((a, b) => a.date === b.date ? order.get(b) - order.get(a) : a.date < b.date ? 1 : -1);
   const active = Object.entries(f).some(([k, v]) => k !== 'limit' && v);
   const total = type => sum(all.filter(t => t.type === type));
+  const set = ['type', 'cat', 'account', 'from', 'to'].filter(k => f[k]).length;
+  $('#filterCount').textContent = set ? `Filters (${set})` : 'Filters';
   let html = `<div class="filter-summary" aria-live="polite"><b>${plural(all.length, 'transaction')}</b><span>In <b>${money(total('income'))}</b></span><span>Out <b>${money(total('expense'))}</b></span>${active ? '<button class="link" data-action="clear-filters">Clear filters</button>' : ''}</div>`;
   if (!all.length) html += active ? empty('No transactions match these filters.') : empty('No transactions yet.', addButton());
   let day = '';
@@ -373,14 +380,21 @@ function showTransactions(filters) {
 /* ----- Render ----- */
 function applyTheme() {
   const t = state.settings.theme;
-  document.documentElement.dataset.theme = t === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : t;
+  const theme = t === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : t;
+  document.documentElement.dataset.theme = theme;
+  $('meta[name=theme-color]').content = theme === 'dark' ? '#0c1210' : '#f2f5f4';
 }
 function render() {
   Charts.reset();
   const p = page();
   $('#nav').innerHTML = Object.entries(PAGES).map(([k, l]) => `<a href="#${k}" ${k === p ? 'aria-current="page"' : ''}>${icon(k)}<span>${l}</span></a>`).join('');
   document.title = `${PAGES[p]} – Daftar`;
-  (!state.started && p === 'overview' ? screens.welcome : screens[p])();
+  const welcome = !state.started && p === 'overview';
+  $('#fab').hidden = welcome || !['overview', 'transactions', 'analytics'].includes(p);
+  (welcome ? screens.welcome : screens[p])();
+  /* Keep the chosen period in view where the row of periods scrolls sideways. */
+  const picked = $('.page-controls input:checked'), strip = picked?.closest('.segmented');
+  if (strip) strip.scrollLeft = picked.parentElement.offsetLeft - (strip.clientWidth - picked.parentElement.offsetWidth) / 2;
 }
 /* Save, then redraw. `undo` is a snapshot taken before the change. */
 function commit(message, undo) {
@@ -481,6 +495,8 @@ entryForm.addEventListener('submit', e => {
     if (n) message += ` and ${plural(n, 'due transaction')} recorded`;
   }
   state.started = true;
+  /* Ask the browser not to clear these records when it runs low on space. */
+  navigator.storage?.persist?.().catch(() => {});
   $('#entryDialog').close();
   commit(message, undo);
 });
@@ -563,6 +579,11 @@ const actions = {
   'show-month': () => showTransactions({ from: ui.month, to: monthEnd(ui.month) }),
   'show-category': d => showTransactions({ cat: d.id, from: d.from, to: d.to }),
   'clear-filters': () => { ui.filters = blankFilters(); render(); },
+  'toggle-filters': (d, el) => {
+    ui.filtersOpen = !ui.filtersOpen;
+    $('#filters').classList.toggle('open', ui.filtersOpen);
+    el.setAttribute('aria-expanded', ui.filtersOpen);
+  },
   more: () => { ui.filters.limit += 100; renderTxList(); },
   'toggle-table': (d, el) => {
     const card = el.closest('.card-head').parentElement, table = $('.table-wrap', card);

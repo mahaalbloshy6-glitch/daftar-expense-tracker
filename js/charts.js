@@ -14,11 +14,13 @@ const Charts = (() => {
     return [1, 2, 2.5, 5, 10].map(m => m * p).find(s => s * 4 >= max * .999);
   }
 
+  let clearActive = null;
   const hideTip = () => { tip.hidden = true; };
+  const dismiss = () => { clearActive?.(); clearActive = null; hideTip(); };
 
-  function showTip(title, rows, x, y) {
+  function showTip(title, rows, x, y, hint) {
     tip.innerHTML = `<strong>${esc(title)}</strong>` + rows.map(r =>
-      `<div><i class="key" style="background:${r.color}"></i>${esc(r.name)}<b>${esc(r.value)}</b></div>`).join('');
+      `<div><i class="key" style="background:${r.color}"></i>${esc(r.name)}<b>${esc(r.value)}</b></div>`).join('') + (hint ? `<small>${esc(hint)}</small>` : '');
     tip.hidden = false;
     const { width, height } = tip.getBoundingClientRect();
     let left = x + 14;
@@ -38,7 +40,7 @@ const Charts = (() => {
         <tbody>${titles.map((t, i) => `<tr><th scope="row">${esc(t)}</th>${o.series.map(s => `<td>${s.values[i] == null ? '–' : esc(o.format(s.values[i]))}</td>`).join('')}</tr>`).join('')}</tbody>
       </table></div>`;
     const el = host.querySelector('.chart');
-    let geo = null, active = -1, lastWidth = 0;
+    let geo = null, active = -1, lastWidth = 0, touch = false, secondTap = false;
 
     function draw() {
       const W = Math.round(el.clientWidth), H = o.height || 240;
@@ -110,18 +112,36 @@ const Charts = (() => {
         });
       }
       if (i < 0) return hideTip();
+      clearActive = () => activate(-1);
       const box = svg.getBoundingClientRect();
       const rows = o.series.filter(s => s.values[i] != null).map(s => ({ name: s.name, color: s.color, value: o.format(s.values[i]) }));
-      showTip(titles[i], rows, box.left + geo.cx(i), clientY ?? box.top + box.height / 2);
+      showTip(titles[i], rows, box.left + geo.cx(i), clientY ?? box.top + box.height / 2, touch && o.onPick ? 'Tap again for transactions' : '');
     }
     const indexAt = e => {
       const i = Math.floor((e.clientX - el.getBoundingClientRect().left - geo.left) / geo.band);
       return i >= 0 && i < n ? i : -1;
     };
-    el.addEventListener('pointermove', e => geo && activate(indexAt(e), e.clientY));
-    el.addEventListener('pointerleave', () => activate(-1));
+    /* Touch: the first tap or a sideways drag reads a value, and a second tap on it opens the detail. */
+    el.addEventListener('pointerdown', e => {
+      touch = e.pointerType === 'touch';
+      if (!touch || !geo) return;
+      const i = indexAt(e);
+      secondTap = i >= 0 && i === active;
+      activate(i, e.clientY - 50);
+    });
+    el.addEventListener('pointermove', e => {
+      if (!geo) return;
+      touch = e.pointerType === 'touch';
+      const i = indexAt(e);
+      if (touch && i !== active) secondTap = false;
+      activate(i, e.clientY - (touch ? 50 : 0));
+    });
+    el.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch') activate(-1); });
     el.addEventListener('focusout', () => activate(-1));
-    el.addEventListener('click', e => { const i = indexAt(e); if (o.onPick && i >= 0) { hideTip(); o.onPick(i); } });
+    el.addEventListener('click', e => {
+      const i = indexAt(e);
+      if (o.onPick && i >= 0 && (!touch || secondTap)) { hideTip(); o.onPick(i); }
+    });
     el.addEventListener('keydown', e => {
       const move = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
       if (move) { e.preventDefault(); activate(Math.max(0, Math.min(n - 1, active < 0 ? (move > 0 ? 0 : n - 1) : active + move))); }
@@ -135,7 +155,8 @@ const Charts = (() => {
     observers.push(ro);
   }
 
-  function reset() { observers.forEach(r => r.disconnect()); observers = []; hideTip(); }
-  addEventListener('scroll', hideTip, { passive: true });
+  function reset() { observers.forEach(r => r.disconnect()); observers = []; clearActive = null; hideTip(); }
+  addEventListener('scroll', dismiss, { passive: true });
+  document.addEventListener('pointerdown', e => { if (!e.target.closest('.chart')) dismiss(); });
   return { mount, reset, esc };
 })();
